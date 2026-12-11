@@ -163,6 +163,7 @@ enum DemoMode {
             .environment(calendarService)
             .environment(settingsStore)
             .environment(AlarmManager())
+            .environment(UpdateService())
             .ignoresSafeArea()
         let hosting = NSHostingController(rootView: content)
         let window = NSWindow(contentViewController: hosting)

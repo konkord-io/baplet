@@ -32,6 +32,12 @@ struct MenuBarContentView: View {
     /// The menu's window, found by `WindowReader`; its losing key status means the menu closed.
     @State private var menuWindow: NSWindow?
 
+    /// Measured height of the event list's rows, which sizes the scroll view around them.
+    @State private var listContentHeight: CGFloat = 0
+
+    /// Tallest the event list grows before it scrolls.
+    private static let maxListHeight: CGFloat = 400
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -224,7 +230,10 @@ struct MenuBarContentView: View {
         }
     }
 
-    /// Scrollable list of events grouped by day with section headers.
+    /// Scrollable list of events grouped by day with section headers. The scroll view gets an
+    /// explicit height (its rows' measured height, at most `maxListHeight`), because a
+    /// `ScrollView` has no height of its own and macOS 27 collapses it to zero in the
+    /// `MenuBarExtra` window, which left the menu showing only its header.
     private var eventList: some View {
         Group {
             let dayGroups = calendarService.eventsByDay()
@@ -270,8 +279,9 @@ struct MenuBarContentView: View {
                             }
                         }
                         .padding(.bottom, 6)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listContentHeight = $0 }
                     }
-                    .frame(maxHeight: 400)
+                    .frame(height: min(listContentHeight, Self.maxListHeight))
                     .onChange(of: selection.selectedKey) { _, key in
                         if let key {
                             withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(key) }
