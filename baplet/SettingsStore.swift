@@ -145,6 +145,36 @@ final class SettingsStore {
         didSet { defaults.set(holdAlertsDuringFocus, forKey: Keys.holdAlertsDuringFocus) }
     }
 
+    /// Whether a second sound plays when a meeting the user joined from its alert starts (or
+    /// `startSoundMinutesBefore` before it). Off by default.
+    var startSoundEnabled: Bool {
+        didSet { defaults.set(startSoundEnabled, forKey: Keys.startSoundEnabled) }
+    }
+
+    /// The sound played when a joined meeting starts; separate from the alert sound.
+    var startSound: AlertSound {
+        didSet { defaults.set(startSound.rawValue, forKey: Keys.startSound) }
+    }
+
+    /// Volume of the start sound (0.1–1, relative to the Mac's volume), separate from the
+    /// alert volume.
+    var startSoundVolume: Double {
+        didSet { defaults.set(startSoundVolume, forKey: Keys.startSoundVolume) }
+    }
+
+    /// Minutes before a joined meeting's start that the start sound plays, within
+    /// `StartSound.minutesBeforeRange`; 0 plays it at the start.
+    var startSoundMinutesBefore: Int {
+        didSet { defaults.set(startSoundMinutesBefore, forKey: Keys.startSoundMinutesBefore) }
+    }
+
+    /// `EKEvent.alarmKey`s of occurrences the user joined from their alert (Open), waiting for
+    /// their start sound. Saved so the sound still plays after a restart; a key is removed once
+    /// its sound has played or is too late to play.
+    var joinedMeetingKeys: Set<String> {
+        didSet { defaults.set(Array(joinedMeetingKeys), forKey: Keys.joinedMeetingKeys) }
+    }
+
     /// When Baplet alerts by default; off until the user turns it on.
     var workingHours: WorkingHours {
         didSet {
@@ -209,6 +239,11 @@ final class SettingsStore {
         static let soundEnabled = "soundEnabled"
         static let alertSound = "alertSound"
         static let alertVolume = "alertVolume"
+        static let startSoundEnabled = "startSoundEnabled"
+        static let startSound = "startSound"
+        static let startSoundVolume = "startSoundVolume"
+        static let startSoundMinutesBefore = "startSoundMinutesBefore"
+        static let joinedMeetingKeys = "joinedMeetingKeys"
         static let alarmsPaused = "alarmsPaused"
         static let minutesBefore = "minutesBefore"
         static let daysToShow = "daysToShow"
@@ -260,6 +295,12 @@ final class SettingsStore {
         self.soundEnabled = defaults.object(forKey: Keys.soundEnabled) as? Bool ?? true
         self.alertSound = defaults.string(forKey: Keys.alertSound).flatMap(AlertSound.init(rawValue:)) ?? AlertSound.defaultSound
         self.alertVolume = defaults.object(forKey: Keys.alertVolume) as? Double ?? 1
+        self.startSoundEnabled = defaults.bool(forKey: Keys.startSoundEnabled)
+        self.startSound = defaults.string(forKey: Keys.startSound).flatMap(AlertSound.init(rawValue:)) ?? .glass
+        self.startSoundVolume = defaults.object(forKey: Keys.startSoundVolume) as? Double ?? 1
+        let storedStartSoundMinutes = defaults.integer(forKey: Keys.startSoundMinutesBefore)
+        self.startSoundMinutesBefore = min(max(storedStartSoundMinutes, StartSound.minutesBeforeRange.lowerBound), StartSound.minutesBeforeRange.upperBound)
+        self.joinedMeetingKeys = Set(defaults.stringArray(forKey: Keys.joinedMeetingKeys) ?? [])
         self.alarmsPaused = defaults.bool(forKey: Keys.alarmsPaused)
 
         let storedMinutesBefore = defaults.integer(forKey: Keys.minutesBefore)
