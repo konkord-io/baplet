@@ -99,6 +99,10 @@ final class AlarmManager {
     /// The repeating timer that drives alarm checks.
     private var timer: Timer?
 
+    /// One-shot timer for the next start sound of a joined meeting, so it plays on time
+    /// rather than on the next 30-second check.
+    private var startSoundTimer: Timer?
+
     /// Reference to the calendar service for accessing events.
     private weak var calendarService: CalendarService?
 
@@ -143,6 +147,7 @@ final class AlarmManager {
         cleanupStaleEntries(events: events, now: now)
         settingsStore.pruneDisabledEventAlarms(keeping: Set(events.compactMap(\.alarmKey)), now: now)
         updateMenuBarStatus(events: events, now: now, settingsStore: settingsStore)
+        handleStartSounds(now: now)
 
         guard !settingsStore.alarmsPaused,
               !FocusStatus.shared.holdsAlerts(settingEnabled: settingsStore.holdAlertsDuringFocus) else { return }
@@ -199,12 +204,14 @@ final class AlarmManager {
                 onSnooze: { [weak self] minutes in self?.snooze(key: key, minutes: minutes) },
                 onOpenMeeting: { [weak self] in
                     self?.hold(keys: overlappingKeys, until: end)
+                    self?.markJoined(key: key)
                     if let meetingLink {
                         BrowserService.openMeeting(meetingLink.url, settings: settingsStore)
                     }
                 },
                 onOpenInCalendar: { [weak self] in
                     self?.hold(keys: overlappingKeys, until: end)
+                    self?.markJoined(key: key)
                     AlertService.openEventInCalendar(event)
                 },
                 overlapping: overlapping.map { other in
@@ -242,6 +249,51 @@ final class AlarmManager {
             snoozedAlarms[key] = max(snoozedAlarms[key] ?? date, date)
         }
         AlertService.log.notice("Held \(keys.count, privacy: .public) overlapping meeting(s) until the joined one ends")
+    }
+
+    /// Remembers that the user joined this occurrence from its alert, so its start sound can
+    /// play, and schedules that sound.
+    private func markJoined(key: String) {
+        settingsStore?.joinedMeetingKeys.insert(key)
+        handleStartSounds(now: AppClock.now())
+    }
+
+    /// Plays the start sound of joined meetings whose sound time has come (once, however many
+    /// are due), forgets those and any too late to play, and schedules a timer for the next
+    /// one. Stays silent while the start sound is off, alarms are paused or a Focus holds
+    /// alerts; the due meetings are still forgotten, so the sound doesn't come late.
+    private func handleStartSounds(now: Date) {
+        guard let settingsStore else { return }
+        let joined = settingsStore.joinedMeetingKeys.compactMap { key in
+            EventAlarmKey.startDate(of: key).map { (key: key, start: $0) }
+        }
+        let plan = StartSound.plan(joined: joined, minutesBefore: settingsStore.startSoundMinutesBefore, now: now)
+        let finished = Set(plan.due + plan.expired)
+        let unreadable = settingsStore.joinedMeetingKeys.filter { EventAlarmKey.startDate(of: $0) == nil }
+        if !finished.isEmpty || !unreadable.isEmpty {
+            settingsStore.joinedMeetingKeys.subtract(finished.union(unreadable))
+        }
+
+        let silenced = !settingsStore.startSoundEnabled || settingsStore.alarmsPaused
+            || FocusStatus.shared.holdsAlerts(settingEnabled: settingsStore.holdAlertsDuringFocus)
+        if !plan.due.isEmpty {
+            if silenced {
+                AlertService.log.notice("Start sound skipped for \(plan.due.count, privacy: .public) joined meeting(s)")
+            } else {
+                AlertService.log.notice("Start sound for \(plan.due.count, privacy: .public) joined meeting(s)")
+                AlertSoundPlayer.play(settingsStore.startSound, volume: settingsStore.startSoundVolume)
+            }
+        }
+
+        startSoundTimer?.invalidate()
+        startSoundTimer = nil
+        if let next = plan.next {
+            let timer = Timer(fire: next, interval: 0, repeats: false) { [weak self] _ in
+                self?.handleStartSounds(now: AppClock.now())
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            startSoundTimer = timer
+        }
     }
 
     /// Stops the alarm of one occurrence for good by switching it off in settings, then shows

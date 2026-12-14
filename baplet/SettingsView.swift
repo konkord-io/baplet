@@ -200,6 +200,11 @@ private struct AlertsPane: View {
                 AlertSoundEditor()
             }
 
+            Section("Start sound") {
+                StartSoundEditor()
+                SettingsHelpText("For meetings you join from the alert with Open: a second sound when the meeting starts, so you know it's time while you wait in the lobby.")
+            }
+
             Section {
                 Picker("Show countdown in menu bar", selection: $settings.countdownRange) {
                     ForEach(CountdownRange.allCases) { range in
