@@ -64,6 +64,8 @@ struct MenuBarLabel: View {
             settingsStore.minutesBefore,
             settingsStore.alertForDeclinedMeetings,
             settingsStore.holdAlertsDuringFocus,
+            settingsStore.startSoundEnabled,
+            settingsStore.startSoundMinutesBefore,
             settingsStore.disabledEventAlarms,
             settingsStore.enabledOutsideHoursAlarms,
         ]
@@ -136,8 +138,8 @@ enum WindowID {
 }
 
 extension OpenWindowAction {
-    /// How long to wait after asking SwiftUI to open a window before bringing it forward,
-    /// giving the window time to exist.
+    /// How long to wait after activating the app before opening the window, so the window is
+    /// created in the active app.
     private static let activationDelay: TimeInterval = 0.1
 
     /// Opens the Settings window and brings it to the front.
@@ -155,13 +157,15 @@ extension OpenWindowAction {
         openInFront(id: WindowID.update)
     }
 
-    /// Opens the window scene with the given id and brings it to the front.
-    /// Baplet is an agent app (no Dock icon), so the app must be activated explicitly
-    /// or the window would open behind whatever app currently has focus.
+    /// Opens the window scene with the given id and brings it to the front as the active
+    /// window. Baplet is an agent app (no Dock icon), so it must activate itself or the window
+    /// opens behind whatever app has focus. It activates before the window exists: on macOS 27
+    /// a window created while the app is still inactive keeps its inactive look (grey window
+    /// buttons and selection) after it gets focus, until it is clicked.
     private func openInFront(id: String) {
-        callAsFunction(id: id)
+        NSApp.activate()
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.activationDelay) {
-            NSApp.activate(ignoringOtherApps: true)
+            callAsFunction(id: id)
             for window in NSApp.windows where window.identifier?.rawValue == id {
                 window.makeKeyAndOrderFront(nil)
             }
